@@ -1,3 +1,6 @@
+from datetime import timedelta
+from django.utils import timezone
+from django.db.models import Q
 from django.db import models
 from django.core.validators import MinValueValidator, MaxValueValidator
 # Create your models here.
@@ -29,9 +32,26 @@ class Book(models.Model):
 class Loan(models.Model):
     book = models.ForeignKey(Book, on_delete=models.PROTECT)
     borrower_name = models.CharField(max_length=100)
-    loan_date = models.DateField(auto_now_add=True)
-    expected_return_date = models.DateField()
+    loan_date = models.DateField(default=timezone.localdate)
+    expected_return_date = models.DateField(blank=True, null=True)
     actual_return_date = models.DateField(null=True, blank=True)
+
+    def save(self, *args, **kwargs):
+        if self.expected_return_date is None:
+            self.expected_return_date = (
+                self.loan_date + timedelta(days=14)
+            )
+
+        super().save(*args, **kwargs)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["book"],
+                condition=Q(actual_return_date__isnull=True),
+                name="one_active_loan_per_book"
+            )
+        ]
 
     def __str__(self):
         return f"{self.borrower_name} - {self.book.title}"
